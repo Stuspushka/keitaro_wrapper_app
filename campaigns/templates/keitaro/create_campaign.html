@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Создать кампанию</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+</head>
+<body class="p-5">
+<h1>Создать кампанию Keitaro</h1>
+
+{% if messages %}
+  {% for message in messages %}
+    <div class="alert {% if message.tags %}alert-{{ message.tags }}{% endif %}">
+        {{ message }}
+    </div>
+  {% endfor %}
+{% endif %}
+
+<form method="post">
+    {% csrf_token %}
+    <div class="mb-3">
+        {{ form.name.label_tag }}
+        {{ form.name }}
+    </div>
+
+    <div class="mb-3">
+        <label for="geo_autocomplete">GEO</label>
+        <input type="text" id="geo_autocomplete" class="form-control" placeholder="Начните вводить страну..." autocomplete="off">
+        {{ form.geo }}
+        <ul id="geo_suggestions" class="list-group mt-1"></ul>
+    </div>
+
+    <div class="mb-3">
+        <label for="offer_autocomplete">Офферы</label>
+        <input type="text" id="offer_autocomplete" class="form-control" placeholder="Начните вводить оффер..." autocomplete="off">
+        {{ form.offer_ids }}
+        <ul id="offer_suggestions" class="list-group mt-1"></ul>
+        <ul id="offers_list" class="list-group mt-2"></ul>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Создать кампанию</button>
+</form>
+
+<script>
+const chosenOffers = [];
+const hiddenInput = document.getElementById("id_offer_ids");
+
+function updateHiddenInput() {
+    hiddenInput.value = chosenOffers.map(o => o.id).join(",");
+}
+
+(function setupAutocomplete(){
+    const input = document.getElementById("offer_autocomplete");
+    const box = document.getElementById("offer_suggestions");
+    let timeout = null;
+
+    input.addEventListener("input", function() {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => {
+            const q = input.value.trim();
+            if(!q) { box.innerHTML = ""; return; }
+            fetch(`/campaigns/offer_autocomplete/?q=${encodeURIComponent(q)}`)
+                .then(r => r.json())
+                .then(data => {
+                    box.innerHTML = "";
+                    data.forEach(it => {
+                        const li = document.createElement("li");
+                        li.className = "list-group-item";
+                        li.textContent = it.text;
+                        li.style.cursor = "pointer";
+                        li.onclick = () => {
+                            if(!chosenOffers.some(o => o.id === it.id)) {
+                                chosenOffers.push({id: it.id, text: it.text});
+                                updateHiddenInput();
+                                renderChosenOffers();
+                            }
+                            input.value = "";
+                            box.innerHTML = "";
+                        };
+                        box.appendChild(li);
+                    });
+                });
+        }, 250);
+    });
+
+    function renderChosenOffers() {
+        const list = document.getElementById("offers_list");
+        list.innerHTML = "";
+        chosenOffers.forEach((o, idx) => {
+            const li = document.createElement("li");
+            li.className = "list-group-item d-flex justify-content-between align-items-center";
+            li.innerHTML = `${o.text} <button class="btn btn-sm btn-danger">Удалить</button>`;
+            li.querySelector("button").onclick = () => {
+                chosenOffers.splice(idx, 1);
+                updateHiddenInput();
+                renderChosenOffers();
+            };
+            list.appendChild(li);
+        });
+    }
+})();
+</script>
+
+<script>
+function setupAutocompleteInput(inputId, hiddenId, suggestionsId, url) {
+    const input = document.getElementById(inputId);
+    const hidden = document.getElementById(hiddenId);
+    const box = document.getElementById(suggestionsId);
+    let timeout = null;
+
+    input.addEventListener('input', function() {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => {
+            const query = input.value.trim();
+            if (!query) { box.innerHTML = ''; return; }
+
+            fetch(`${url}?q=${query}`)
+                .then(res => res.json())
+                .then(data => {
+                    box.innerHTML = '';
+                    data.forEach(item => {
+                        const li = document.createElement('li');
+                        li.classList.add('list-group-item');
+                        li.textContent = item.text;
+                        li.style.cursor = 'pointer';
+                        li.addEventListener('click', () => {
+                            hidden.value = item.id;
+                            input.value = item.text;
+                            box.innerHTML = '';
+                        });
+                        box.appendChild(li);
+                    });
+                });
+        }, 300);
+    });
+}
+
+setupAutocompleteInput('geo_autocomplete', 'id_geo', 'geo_suggestions', '/campaigns/geo_autocomplete/');
+</script>
+</body>
+</html>
